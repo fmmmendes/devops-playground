@@ -1,5 +1,29 @@
+# Dependencies
 node_modules/
-.env.local
-*.pem
-.rtk
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Env files (dev/prod hold no secrets and are required by compose)
 .env.*
+.env.dev
+.env.prod
+.env.local
+
+# Secrets / keys
+*.pem
+
+# Tooling
+.rtk
+.claude/settings.local.json
+
+# Logs, coverage, OS/editor noise
+*.log
+npm-debug.log*
+coverage/
+.DS_Store
+.idea/
+.vscode/

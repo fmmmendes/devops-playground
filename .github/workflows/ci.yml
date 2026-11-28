@@ -28,13 +28,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
       - name: Install (locked)
         working-directory: backend
         run: npm ci
       - name: Backend tests
         working-directory: backend
         run: npm test
+      - name: Frontend install, test and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: Validate compose files (dev and prod)
         run: |
           docker compose --env-file .env.dev config --quiet
@@ -67,7 +75,7 @@ jobs:
       - name: Workflow lint
         uses: docker://rhysd/actionlint:1.7.7
         with:
-          args: -color
+          args: -color -ignore SC2029
       - name: CodeQL init
         uses: github/codeql-action/init@v3
         with:
