@@ -69,8 +69,11 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - name: Dependency review (PR only)
-        if: github.event_name == 'pull_request'
+      # Dependency review and CodeQL need GitHub Advanced Security on private repos,
+      # which a personal account cannot enable. They run only when the repo is public;
+      # Trivy above already covers vulnerabilities, secrets and misconfigurations.
+      - name: Dependency review (PR only, public repos)
+        if: github.event_name == 'pull_request' && !github.event.repository.private
         uses: actions/dependency-review-action@v4.9.0
         with:
           fail-on-severity: high
@@ -79,10 +82,12 @@ jobs:
         with:
           args: -color -ignore SC2029
       - name: CodeQL init
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
       - name: CodeQL analyze
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/analyze@v3
 
   build:
