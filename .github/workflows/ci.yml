@@ -71,7 +71,7 @@ jobs:
           exit-code: "1"
       - name: Dependency review (PR only)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v4.9.0
         with:
           fail-on-severity: high
       - name: Workflow lint
