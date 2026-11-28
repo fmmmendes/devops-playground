@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-A two-service Docker Compose app (`frontend` = Next.js app, `backend` = dependency-free Node HTTP server) with GitHub Actions CI/CD that deploys to a target machine over SSH. The repo is not a git repository yet.
+A two-service Docker Compose app (`frontend` = Next.js app, `backend` = dependency-free Node HTTP server) with GitHub Actions CI/CD that deploys to a target machine over SSH. Hosted at the private GitHub repo `fmmmendes/devops-playground`; `main` is the default branch.
 
 ## Commands
 
@@ -43,14 +43,17 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.
 
 ### CI/CD (`.github/workflows/`)
 
-- `ci.yml` — runs on `pull_request` and is also a reusable workflow (`workflow_call`). Jobs: `test` and `security` in parallel, then `build` (matrix over backend/frontend: build, Trivy scan, then push to GHCR tagged with the commit SHA). Fork PRs build and scan but do not push. `test` and `security` are the job names to set as required status checks.
+- `ci.yml` — runs on `pull_request` and is also a reusable workflow (`workflow_call`). Jobs: `test` (backend/frontend tests, frontend build, compose validation with throwaway env values, since `.env.*` are gitignored and PR jobs have no environment secrets) and `security` (Trivy fs scan, actionlint; dependency review and CodeQL run only on public repos because private repos on a personal account can't enable GitHub Advanced Security) in parallel, then `build` (matrix over backend/frontend: build, Trivy scan, then push to GHCR tagged with the commit SHA). Fork PRs build and scan but do not push. `test` and `security` are the job names to set as required status checks.
 - `cd.yml` — runs on push to `main` (PR merges only; main is meant to be PR-protected). Calls `ci.yml`, then `deploy-dev`, then `deploy-prod`. Prod uses the `prod` GitHub environment, whose required reviewers are the approval gate. That gate and `needs: [ci, deploy-dev]` must not be removed.
-- `deploy.yml` — reusable SSH deploy used by both environments. It copies `docker-compose.yml`, both env files and `deploy/deploy.sh` to `$DEPLOY_PATH/<env>/` on the target, then runs `deploy.sh <env> <image-prefix> <tag>` remotely. `deploy.sh` logs in to GHCR (token over stdin), `compose pull`, `up --wait`, and smoke-tests `/api/hello`. Dev and prod receive the same image tag. Images are rebuilt on the merge commit, not reused from the PR build.
+- `deploy.yml` — reusable SSH deploy used by both environments. It copies `docker-compose.yml` and `deploy/deploy.sh` to `$DEPLOY_PATH/<env>/` on the target, writes the `ENV_FILE` secret there as `.env.<env>`, then runs `deploy.sh <env> <image-prefix> <tag>` remotely. `deploy.sh` logs in to GHCR (token over stdin), `compose pull`, `up --wait`, and smoke-tests `/api/hello`. Dev and prod receive the same image tag. Images are rebuilt on the merge commit, not reused from the PR build.
 - Needed GitHub config (not in the repo): per-environment secrets `ENV_FILE` (full contents of that environment's `.env.<env>`, written to the target by `deploy.yml`; the repo's local `.env.dev`/`.env.prod` are not deployed), `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`; per-environment variable `DEPLOY_PATH`; `.github/CODEOWNERS` has a placeholder owner to replace.
 
 ## Known state
 
-- Actions are pinned to version tags, not commit SHAs.
+- Actions are pinned to version tags, not commit SHAs. Verify a tag exists before pinning it (`gh api repos/<owner>/<repo>/tags`): `dependency-review-action@v4` and `trivy-action@0.28.0` (no `v`) both failed to resolve.
+- GitHub environments are named `dev` and `prod` (not `production`).
+- `.gitignore` ignores `.env.*`; `.env.dev`/`.env.prod` are local-only unless force-added.
+- Images are built, scanned and pushed in `build`, but the push step rebuilds from the gha cache rather than pushing the scanned image.
 
 ## Plugins
 
