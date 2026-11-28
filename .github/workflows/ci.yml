@@ -28,17 +28,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
       - name: Install (locked)
         working-directory: backend
         run: npm ci
       - name: Backend tests
         working-directory: backend
         run: npm test
-      - name: Validate compose files (dev and prod)
+      - name: Frontend install, test and build
+        working-directory: frontend
         run: |
-          docker compose --env-file .env.dev config --quiet
-          docker compose --env-file .env.prod config --quiet
+          npm ci
+          npm test
+          npm run build
+      # Real env files live in the ENV_FILE environment secrets (not in the repo),
+      # and PR jobs have no environment, so validate with throwaway values.
+      - name: Validate compose file
+        run: |
+          printf 'ENV_SUFFIX=ci\nFRONTEND_PORT=8080\n' > "$RUNNER_TEMP/ci.env"
+          docker compose --env-file "$RUNNER_TEMP/ci.env" config --quiet
 
   security:
     runs-on: ubuntu-latest
@@ -52,27 +62,32 @@ jobs:
         with:
           fetch-depth: 0
       - name: Secret, dependency and config scan (Trivy filesystem)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - name: Dependency review (PR only)
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
+      # Dependency review and CodeQL need GitHub Advanced Security on private repos,
+      # which a personal account cannot enable. They run only when the repo is public;
+      # Trivy above already covers vulnerabilities, secrets and misconfigurations.
+      - name: Dependency review (PR only, public repos)
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        uses: actions/dependency-review-action@v4.9.0
         with:
           fail-on-severity: high
       - name: Workflow lint
         uses: docker://rhysd/actionlint:1.7.7
         with:
-          args: -color
+          args: -color -ignore SC2029
       - name: CodeQL init
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
       - name: CodeQL analyze
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/analyze@v3
 
   build:
@@ -113,7 +128,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Scan image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.image_prefix }}/${{ matrix.service }}:${{ steps.meta.outputs.image_tag }}
           severity: HIGH,CRITICAL

@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       environment:
-        description: GitHub environment (dev or production)
+        description: GitHub environment (dev or prod)
         required: true
         type: string
       env_name:
@@ -60,10 +60,20 @@ jobs:
             IdentityFile ~/.ssh/id_deploy
             StrictHostKeyChecking yes
           CFG
-      - name: Copy compose, env files and deploy script
+      - name: Copy compose and deploy script
         run: |
           ssh target "mkdir -p '${DEPLOY_DIR}'"
-          scp docker-compose.yml .env.dev .env.prod deploy/deploy.sh "target:${DEPLOY_DIR}/"
+          scp docker-compose.yml deploy/deploy.sh "target:${DEPLOY_DIR}/"
+      - name: Write env file from the ENV_FILE secret
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "::error::ENV_FILE secret is empty or missing in the '${{ inputs.environment }}' environment"
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" | ssh target \
+            "umask 077; cat > '${DEPLOY_DIR}/.env.${ENV_NAME}'"
       - name: Deploy and smoke test
         run: |
           printf '%s' "$REGISTRY_TOKEN" | ssh target \
