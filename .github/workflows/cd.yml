@@ -1,0 +1,47 @@
+# CD: after a merge to main -> CI (test, security, build, publish) -> deploy dev -> approval -> deploy prod.
+# Main is PR-only (branch protection), so this only runs when a PR is merged.
+name: cd
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      pull-requests: write
+
+  deploy-dev:
+    needs: ci
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      env_name: dev
+      image_prefix: ${{ needs.ci.outputs.image_prefix }}
+      image_tag: ${{ needs.ci.outputs.image_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read
+
+  # The "production" environment has Required reviewers in the repo settings.
+  # The run pauses here until someone approves.
+  deploy-prod:
+    needs: [ci, deploy-dev]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      env_name: prod
+      image_prefix: ${{ needs.ci.outputs.image_prefix }}
+      image_tag: ${{ needs.ci.outputs.image_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read

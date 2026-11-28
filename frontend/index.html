@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>devops-playground</title></head>
+<body>
+  <h1>devops-playground</h1>
+  <pre id="out">loading...</pre>
+  <script>
+    fetch('/api/hello').then(r => r.json())
+      .then(d => out.textContent = JSON.stringify(d, null, 2))
+      .catch(e => out.textContent = 'backend error: ' + e);
+  </script>
+</body>
+</html>

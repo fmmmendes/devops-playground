@@ -1,0 +1,38 @@
+# One compose file for every environment.
+# Start with:  docker compose --env-file .env.dev up -d --build
+#              docker compose --env-file .env.prod up -d --build
+# The project name gets the environment suffix, so dev and prod can run side by side.
+name: devops-playground-${ENV_SUFFIX:?set ENV_SUFFIX in the env file}
+
+services:
+  backend:
+    image: ${IMAGE_PREFIX:-local}/backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: ${ENV_SUFFIX}
+      PORT: "3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [app]
+
+  frontend:
+    image: ${IMAGE_PREFIX:-local}/frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+    environment:
+      APP_ENV: ${ENV_SUFFIX}
+    ports:
+      - "${FRONTEND_PORT}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [app]
+
+networks:
+  app:

@@ -1,0 +1,77 @@
+# Reusable deploy over SSH. Same image tag for dev and prod (build once, promote).
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment (dev or production)
+        required: true
+        type: string
+      env_name:
+        description: Env file suffix (dev or prod)
+        required: true
+        type: string
+      image_prefix:
+        required: true
+        type: string
+      image_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_PATH }}/${{ inputs.env_name }}
+      ENV_NAME: ${{ inputs.env_name }}
+      IMAGE_PREFIX: ${{ inputs.image_prefix }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      REGISTRY_USER: ${{ github.actor }}
+      REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CFG
+          Host target
+            HostName ${SSH_HOST}
+            User ${SSH_USER}
+            IdentityFile ~/.ssh/id_deploy
+            StrictHostKeyChecking yes
+          CFG
+      - name: Copy compose, env files and deploy script
+        run: |
+          ssh target "mkdir -p '${DEPLOY_DIR}'"
+          scp docker-compose.yml .env.dev .env.prod deploy/deploy.sh "target:${DEPLOY_DIR}/"
+      - name: Deploy and smoke test
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | ssh target \
+            "REGISTRY_USER='${REGISTRY_USER}' bash '${DEPLOY_DIR}/deploy.sh' '${ENV_NAME}' '${IMAGE_PREFIX}' '${IMAGE_TAG}'"
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed to ${ENV_NAME}"
+            echo "- image tag: \`${IMAGE_TAG}\`"
+            echo "- prefix: \`${IMAGE_PREFIX}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
