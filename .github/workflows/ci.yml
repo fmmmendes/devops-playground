@@ -43,10 +43,12 @@ jobs:
           npm ci
           npm test
           npm run build
-      - name: Validate compose files (dev and prod)
+      # Real env files live in the ENV_FILE environment secrets (not in the repo),
+      # and PR jobs have no environment, so validate with throwaway values.
+      - name: Validate compose file
         run: |
-          docker compose --env-file .env.dev config --quiet
-          docker compose --env-file .env.prod config --quiet
+          printf 'ENV_SUFFIX=ci\nFRONTEND_PORT=8080\n' > "$RUNNER_TEMP/ci.env"
+          docker compose --env-file "$RUNNER_TEMP/ci.env" config --quiet
 
   security:
     runs-on: ubuntu-latest
@@ -60,7 +62,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Secret, dependency and config scan (Trivy filesystem)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
@@ -121,7 +123,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Scan image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: ${{ steps.meta.outputs.image_prefix }}/${{ matrix.service }}:${{ steps.meta.outputs.image_tag }}
           severity: HIGH,CRITICAL

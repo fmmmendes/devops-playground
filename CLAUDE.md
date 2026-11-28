@@ -44,9 +44,9 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.
 ### CI/CD (`.github/workflows/`)
 
 - `ci.yml` — runs on `pull_request` and is also a reusable workflow (`workflow_call`). Jobs: `test` and `security` in parallel, then `build` (matrix over backend/frontend: build, Trivy scan, then push to GHCR tagged with the commit SHA). Fork PRs build and scan but do not push. `test` and `security` are the job names to set as required status checks.
-- `cd.yml` — runs on push to `main` (PR merges only; main is meant to be PR-protected). Calls `ci.yml`, then `deploy-dev`, then `deploy-prod`. Prod uses the `production` GitHub environment, whose required reviewers are the approval gate. That gate and `needs: [ci, deploy-dev]` must not be removed.
+- `cd.yml` — runs on push to `main` (PR merges only; main is meant to be PR-protected). Calls `ci.yml`, then `deploy-dev`, then `deploy-prod`. Prod uses the `prod` GitHub environment, whose required reviewers are the approval gate. That gate and `needs: [ci, deploy-dev]` must not be removed.
 - `deploy.yml` — reusable SSH deploy used by both environments. It copies `docker-compose.yml`, both env files and `deploy/deploy.sh` to `$DEPLOY_PATH/<env>/` on the target, then runs `deploy.sh <env> <image-prefix> <tag>` remotely. `deploy.sh` logs in to GHCR (token over stdin), `compose pull`, `up --wait`, and smoke-tests `/api/hello`. Dev and prod receive the same image tag. Images are rebuilt on the merge commit, not reused from the PR build.
-- Needed GitHub config (not in the repo): per-environment secrets `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`; per-environment variable `DEPLOY_PATH`; `.github/CODEOWNERS` has a placeholder owner to replace.
+- Needed GitHub config (not in the repo): per-environment secrets `ENV_FILE` (full contents of that environment's `.env.<env>`, written to the target by `deploy.yml`; the repo's local `.env.dev`/`.env.prod` are not deployed), `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`; per-environment variable `DEPLOY_PATH`; `.github/CODEOWNERS` has a placeholder owner to replace.
 
 ## Known state
 

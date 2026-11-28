@@ -31,13 +31,13 @@ jobs:
       contents: read
       packages: read
 
-  # The "production" environment has Required reviewers in the repo settings.
+  # The "prod" environment has Required reviewers in the repo settings.
   # The run pauses here until someone approves.
   deploy-prod:
     needs: [ci, deploy-dev]
     uses: ./.github/workflows/deploy.yml
     with:
-      environment: production
+      environment: prod
       env_name: prod
       image_prefix: ${{ needs.ci.outputs.image_prefix }}
       image_tag: ${{ needs.ci.outputs.image_tag }}
