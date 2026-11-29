@@ -1,0 +1,57 @@
+# Manual production deploy. Run it from the Actions tab ("Run workflow") on main.
+# It only proceeds if the cd run for that commit succeeded (ci + deploy-dev both green).
+name: deploy-prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA on main to promote (its images were built and deployed to dev by cd)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      image_prefix: ${{ steps.meta.outputs.image_prefix }}
+    steps:
+      - id: meta
+        name: Compute image prefix
+        env:
+          REPO: ${{ github.repository }}
+        run: echo "image_prefix=ghcr.io/${REPO,,}" >> "$GITHUB_OUTPUT"
+      - name: Require a successful cd run (ci + deploy-dev) for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character commit SHA"; exit 1
+          fi
+          ok=$(gh run list --repo "$REPO" --workflow cd.yml --branch main --commit "$SHA" \
+                 --status success --json databaseId --jq 'length')
+          if [[ "$ok" -lt 1 ]]; then
+            echo "::error::No successful cd run (ci + deploy-dev) found for $SHA on main"; exit 1
+          fi
+
+  deploy-prod:
+    needs: verify
+    uses: ./.github/workflows/deploy.yml
+    with:
+      env_name: prod
+      image_prefix: ${{ needs.verify.outputs.image_prefix }}
+      image_tag: ${{ inputs.sha }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read
