@@ -74,7 +74,7 @@ jobs:
       # Trivy above already covers vulnerabilities, secrets and misconfigurations.
       - name: Dependency review (PR only, public repos)
         if: github.event_name == 'pull_request' && !github.event.repository.private
-        uses: actions/dependency-review-action@v4.9.0
+        uses: actions/dependency-review-action@v5.0.1
         with:
           fail-on-severity: high
       - name: Workflow lint
