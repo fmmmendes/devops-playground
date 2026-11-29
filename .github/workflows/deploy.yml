@@ -4,10 +4,6 @@ name: deploy
 on:
   workflow_call:
     inputs:
-      environment:
-        description: GitHub environment (dev or prod)
-        required: true
-        type: string
       env_name:
         description: Env file suffix (dev or prod)
         required: true
@@ -26,9 +22,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ inputs.environment }}
+    # Secrets and vars always come from the "dev" GitHub environment, even for env_name=prod.
+    environment: dev
     concurrency:
-      group: deploy-${{ inputs.environment }}
+      group: deploy-${{ inputs.env_name }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -69,7 +66,7 @@ jobs:
           ENV_FILE: ${{ secrets.ENV_FILE }}
         run: |
           if [ -z "$ENV_FILE" ]; then
-            echo "::error::ENV_FILE secret is empty or missing in the '${{ inputs.environment }}' environment"
+            echo "::error::ENV_FILE secret is empty or missing in the 'dev' environment"
             exit 1
           fi
           printf '%s\n' "$ENV_FILE" | ssh target \
