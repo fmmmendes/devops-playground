@@ -83,12 +83,12 @@ jobs:
           args: -color -ignore SC2029
       - name: CodeQL init
         if: ${{ !github.event.repository.private }}
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
       - name: CodeQL analyze
         if: ${{ !github.event.repository.private }}
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
 
   build:
     needs: [test, security]
