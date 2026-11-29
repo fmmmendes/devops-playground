@@ -35,7 +35,6 @@ jobs:
   # The run pauses here until someone approves.
   deploy-prod:
     needs: [ci, deploy-dev]
-    environment: prod # the job pauses here until a reviewer approves
     uses: ./.github/workflows/deploy.yml
     with:
       environment: prod
